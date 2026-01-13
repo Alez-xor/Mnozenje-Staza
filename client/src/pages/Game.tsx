@@ -30,10 +30,11 @@ export default function Game() {
   const [keyPos, setKeyPos] = useState({ x: 5, y: 5 });
   const [doorPos, setDoorPos] = useState({ x: 9, y: 9 });
 
-  const generateGrid = (lvl: number) => {
+  const generateGrid = (lvl: number, currentPos: {x: number, y: number}) => {
     const newGrid: GridCell[][] = [];
     const maxFactor = Math.min(10, 3 + lvl);
     
+    // First, fill the grid randomly
     for (let y = 0; y < GRID_SIZE; y++) {
       const row: GridCell[] = [];
       for (let x = 0; x < GRID_SIZE; x++) {
@@ -43,14 +44,45 @@ export default function Game() {
       }
       newGrid.push(row);
     }
-    return newGrid;
+    
+    return ensureUniqueDirections(newGrid, currentPos, maxFactor);
+  };
+
+  const ensureUniqueDirections = (currentGrid: GridCell[][], playerPos: {x: number, y: number}, maxFactor: number) => {
+    const directions = [
+      { dx: 0, dy: -1 }, // Up
+      { dx: 0, dy: 1 },  // Down
+      { dx: -1, dy: 0 }, // Left
+      { dx: 1, dy: 0 },  // Right
+    ];
+
+    const resultsInVicinity = new Set<number>();
+    
+    for (const dir of directions) {
+      const nx = playerPos.x + dir.dx;
+      const ny = playerPos.y + dir.dy;
+      
+      if (nx >= 0 && nx < GRID_SIZE && ny >= 0 && ny < GRID_SIZE) {
+        let cell = currentGrid[ny][nx];
+        // If this result already exists in another direction, regenerate until unique
+        while (resultsInVicinity.has(cell.result)) {
+          const a = Math.floor(Math.random() * (maxFactor - 2 + 1)) + 2;
+          const b = Math.floor(Math.random() * 10) + 1;
+          cell = { a, b, result: a * b };
+        }
+        currentGrid[ny][nx] = cell;
+        resultsInVicinity.add(cell.result);
+      }
+    }
+    return currentGrid;
   };
 
   const resetLevel = (newLevel: number) => {
     setHasKey(false);
-    setPos({ x: 0, y: 0 });
+    const startPos = { x: 0, y: 0 };
+    setPos(startPos);
     setLevel(newLevel);
-    setGrid(generateGrid(newLevel));
+    setGrid(generateGrid(newLevel, startPos));
     setInputValue("");
     
     let kX, kY;
@@ -86,12 +118,11 @@ export default function Game() {
     const answer = parseInt(inputValue);
     if (isNaN(answer)) return;
 
-    // Check adjacent cells for the answer
     const directions = [
-      { dx: 0, dy: -1 }, // Up
-      { dx: 0, dy: 1 },  // Down
-      { dx: -1, dy: 0 }, // Left
-      { dx: 1, dy: 0 },  // Right
+      { dx: 0, dy: -1 },
+      { dx: 0, dy: 1 },
+      { dx: -1, dy: 0 },
+      { dx: 1, dy: 0 },
     ];
 
     let foundMove = null;
@@ -108,18 +139,23 @@ export default function Game() {
     }
 
     if (foundMove) {
-      setPos(foundMove);
+      const nextPos = foundMove;
+      setPos(nextPos);
       setScore(s => s + 10);
       setStreak(s => s + 1);
       setCharacterState("jumping");
       setInputValue("");
       
-      if (foundMove.x === keyPos.x && foundMove.y === keyPos.y && !hasKey) {
+      // Update grid to ensure unique directions for the new position
+      const maxFactor = Math.min(10, 3 + level);
+      setGrid(prev => ensureUniqueDirections([...prev.map(row => [...row])], nextPos, maxFactor));
+
+      if (nextPos.x === keyPos.x && nextPos.y === keyPos.y && !hasKey) {
         setHasKey(true);
         confetti({ particleCount: 50, spread: 40, origin: { y: 0.8 } });
       }
       
-      if (foundMove.x === doorPos.x && foundMove.y === doorPos.y && hasKey) {
+      if (nextPos.x === doorPos.x && nextPos.y === doorPos.y && hasKey) {
         confetti({ particleCount: 150, spread: 100, origin: { y: 0.6 } });
         setTimeout(() => resetLevel(level + 1), 1000);
       }
@@ -131,8 +167,6 @@ export default function Game() {
       setInputValue("");
       setTimeout(() => {
         setCharacterState("idle");
-        // We don't necessarily end the game on one wrong move in this mode, 
-        // but the user's previous version did. Let's keep it challenging.
         setLocation(`/game-over?score=${score}`);
       }, 1000);
     }
@@ -155,7 +189,7 @@ export default function Game() {
                 return (
                   <div 
                     key={`${x}-${y}`} 
-                    className={`w-14 h-14 sm:w-16 sm:h-16 bg-white rounded-md flex flex-col items-center justify-center relative transition-all border-2 ${isAdjacent ? 'border-primary/30 bg-primary/5' : 'border-transparent'}`}
+                    className={`w-14 h-14 sm:w-16 sm:h-16 bg-white rounded-md flex flex-col items-center justify-center relative transition-all border-2 ${isAdjacent ? 'border-primary/30 bg-primary/5 shadow-inner' : 'border-transparent'}`}
                   >
                     <span className="text-[10px] sm:text-xs font-bold text-slate-500">{cell.a}×{cell.b}</span>
                     {isDoor && <DoorOpen className={`w-5 h-5 mt-1 ${hasKey ? 'text-green-500' : 'text-slate-300'}`} />}
