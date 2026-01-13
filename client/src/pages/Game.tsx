@@ -3,12 +3,17 @@ import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import confetti from "canvas-confetti";
 import { Character } from "@/components/Character";
-import { MathProblem } from "@/components/MathProblem";
 import { GameUI } from "@/components/GameUI";
-import { Key, DoorOpen, ChevronUp, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { Key, DoorOpen, Delete, CornerDownLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 const GRID_SIZE = 10;
+
+interface GridCell {
+  a: number;
+  b: number;
+  result: number;
+}
 
 export default function Game() {
   const [, setLocation] = useLocation();
@@ -17,20 +22,37 @@ export default function Game() {
   const [pos, setPos] = useState({ x: 0, y: 0 });
   const [hasKey, setHasKey] = useState(false);
   const [characterState, setCharacterState] = useState<"idle" | "jumping" | "happy" | "sad">("idle");
-  const [showProblem, setShowProblem] = useState(false);
-  const [pendingMove, setPendingMove] = useState<{ x: number, y: number } | null>(null);
   const [level, setLevel] = useState(1);
+  const [inputValue, setInputValue] = useState("");
 
-  // Random positions for Key and Door
+  // Grid with problems
+  const [grid, setGrid] = useState<GridCell[][]>([]);
   const [keyPos, setKeyPos] = useState({ x: 5, y: 5 });
   const [doorPos, setDoorPos] = useState({ x: 9, y: 9 });
+
+  const generateGrid = (lvl: number) => {
+    const newGrid: GridCell[][] = [];
+    const maxFactor = Math.min(10, 3 + lvl);
+    
+    for (let y = 0; y < GRID_SIZE; y++) {
+      const row: GridCell[] = [];
+      for (let x = 0; x < GRID_SIZE; x++) {
+        const a = Math.floor(Math.random() * (maxFactor - 2 + 1)) + 2;
+        const b = Math.floor(Math.random() * 10) + 1;
+        row.push({ a, b, result: a * b });
+      }
+      newGrid.push(row);
+    }
+    return newGrid;
+  };
 
   const resetLevel = (newLevel: number) => {
     setHasKey(false);
     setPos({ x: 0, y: 0 });
     setLevel(newLevel);
+    setGrid(generateGrid(newLevel));
+    setInputValue("");
     
-    // Key must be at least 3 steps away
     let kX, kY;
     do {
       kX = Math.floor(Math.random() * GRID_SIZE);
@@ -38,7 +60,6 @@ export default function Game() {
     } while (Math.abs(kX) + Math.abs(kY) < 3);
     setKeyPos({ x: kX, y: kY });
 
-    // Door far away too
     let dX, dY;
     do {
       dX = Math.floor(Math.random() * GRID_SIZE);
@@ -51,111 +72,149 @@ export default function Game() {
     resetLevel(1);
   }, []);
 
-  const [problem, setProblem] = useState({ a: 2, b: 2 });
-
-  const generateNewProblem = () => {
-    const max = Math.min(10, 3 + level);
-    const a = Math.floor(Math.random() * (max - 2 + 1)) + 2;
-    const b = Math.floor(Math.random() * 10) + 1;
-    setProblem({ a, b });
-  };
-
-  const initiateMove = (dx: number, dy: number) => {
-    const nx = pos.x + dx;
-    const ny = pos.y + dy;
-    if (nx >= 0 && nx < GRID_SIZE && ny >= 0 && ny < GRID_SIZE) {
-      setPendingMove({ x: nx, y: ny });
-      generateNewProblem();
-      setShowProblem(true);
+  const handleNumberInput = (num: string) => {
+    if (inputValue.length < 3) {
+      setInputValue(prev => prev + num);
     }
   };
 
-  const handleAnswer = (isCorrect: boolean) => {
-    if (isCorrect) {
-      if (pendingMove) {
-        setPos(pendingMove);
-        setScore(s => s + 10);
-        setStreak(s => s + 1);
-        setCharacterState("jumping");
-        
-        // Check collectibles
-        if (pendingMove.x === keyPos.x && pendingMove.y === keyPos.y && !hasKey) {
-          setHasKey(true);
-          confetti({ particleCount: 50, spread: 40, origin: { y: 0.8 } });
-        }
-        
-        // Check goal
-        if (pendingMove.x === doorPos.x && pendingMove.y === doorPos.y && hasKey) {
-          confetti({ particleCount: 150, spread: 100, origin: { y: 0.6 } });
-          setTimeout(() => resetLevel(level + 1), 1000);
-        }
+  const handleDelete = () => {
+    setInputValue(prev => prev.slice(0, -1));
+  };
 
-        setTimeout(() => setCharacterState("idle"), 500);
+  const handleEnter = () => {
+    const answer = parseInt(inputValue);
+    if (isNaN(answer)) return;
+
+    // Check adjacent cells for the answer
+    const directions = [
+      { dx: 0, dy: -1 }, // Up
+      { dx: 0, dy: 1 },  // Down
+      { dx: -1, dy: 0 }, // Left
+      { dx: 1, dy: 0 },  // Right
+    ];
+
+    let foundMove = null;
+    for (const dir of directions) {
+      const nx = pos.x + dir.dx;
+      const ny = pos.y + dir.dy;
+      
+      if (nx >= 0 && nx < GRID_SIZE && ny >= 0 && ny < GRID_SIZE) {
+        if (grid[ny][nx].result === answer) {
+          foundMove = { x: nx, y: ny };
+          break;
+        }
       }
-      setShowProblem(false);
-      setPendingMove(null);
+    }
+
+    if (foundMove) {
+      setPos(foundMove);
+      setScore(s => s + 10);
+      setStreak(s => s + 1);
+      setCharacterState("jumping");
+      setInputValue("");
+      
+      if (foundMove.x === keyPos.x && foundMove.y === keyPos.y && !hasKey) {
+        setHasKey(true);
+        confetti({ particleCount: 50, spread: 40, origin: { y: 0.8 } });
+      }
+      
+      if (foundMove.x === doorPos.x && foundMove.y === doorPos.y && hasKey) {
+        confetti({ particleCount: 150, spread: 100, origin: { y: 0.6 } });
+        setTimeout(() => resetLevel(level + 1), 1000);
+      }
+
+      setTimeout(() => setCharacterState("idle"), 500);
     } else {
       setCharacterState("sad");
       setStreak(0);
+      setInputValue("");
       setTimeout(() => {
         setCharacterState("idle");
+        // We don't necessarily end the game on one wrong move in this mode, 
+        // but the user's previous version did. Let's keep it challenging.
         setLocation(`/game-over?score=${score}`);
       }, 1000);
     }
   };
 
   return (
-    <div className="min-h-screen bg-sky-100 flex flex-col items-center justify-center p-4">
+    <div className="min-h-screen bg-sky-100 flex flex-col items-center justify-start p-4 pt-16">
       <GameUI score={score} streak={streak} />
 
-      <div className="relative bg-white/50 backdrop-blur rounded-xl p-2 shadow-2xl border-4 border-white">
-        <div className="grid grid-cols-10 gap-1 bg-slate-200 p-1 rounded-lg">
-          {Array.from({ length: GRID_SIZE * GRID_SIZE }).map((_, i) => {
-            const x = i % GRID_SIZE;
-            const y = Math.floor(i / GRID_SIZE);
-            const isPlayer = pos.x === x && pos.y === y;
-            const isKey = keyPos.x === x && keyPos.y === y && !hasKey;
-            const isDoor = doorPos.x === x && doorPos.y === y;
+      <div className="w-full max-w-4xl overflow-auto mb-4 custom-scrollbar">
+        <div className="relative bg-white/50 backdrop-blur rounded-xl p-2 shadow-2xl border-4 border-white inline-block min-w-max mx-auto">
+          <div className="grid grid-cols-10 gap-1 bg-slate-200 p-1 rounded-lg">
+            {grid.map((row, y) => 
+              row.map((cell, x) => {
+                const isPlayer = pos.x === x && pos.y === y;
+                const isKey = keyPos.x === x && keyPos.y === y && !hasKey;
+                const isDoor = doorPos.x === x && doorPos.y === y;
+                const isAdjacent = Math.abs(pos.x - x) + Math.abs(pos.y - y) === 1;
 
-            return (
-              <div 
-                key={i} 
-                className="w-8 h-8 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-white rounded-md flex items-center justify-center relative transition-colors"
-              >
-                {isDoor && <DoorOpen className={`w-6 h-6 ${hasKey ? 'text-green-500' : 'text-slate-300'}`} />}
-                {isKey && <Key className="w-5 h-5 text-yellow-500 animate-bounce" />}
-                {isPlayer && (
-                  <motion.div layoutId="player" className="z-10">
-                    <Character state={characterState} />
-                  </motion.div>
-                )}
-              </div>
-            );
-          })}
+                return (
+                  <div 
+                    key={`${x}-${y}`} 
+                    className={`w-14 h-14 sm:w-16 sm:h-16 bg-white rounded-md flex flex-col items-center justify-center relative transition-all border-2 ${isAdjacent ? 'border-primary/30 bg-primary/5' : 'border-transparent'}`}
+                  >
+                    <span className="text-[10px] sm:text-xs font-bold text-slate-500">{cell.a}×{cell.b}</span>
+                    {isDoor && <DoorOpen className={`w-5 h-5 mt-1 ${hasKey ? 'text-green-500' : 'text-slate-300'}`} />}
+                    {isKey && <Key className="w-4 h-4 text-yellow-500 animate-bounce mt-1" />}
+                    {isPlayer && (
+                      <motion.div layoutId="player" className="absolute inset-0 flex items-center justify-center z-10 bg-white/80 rounded-md">
+                        <Character state={characterState} />
+                      </motion.div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
         </div>
       </div>
 
-      <div className="mt-8 grid grid-cols-3 gap-2">
-        <div />
-        <Button size="icon" className="h-16 w-16 rounded-2xl" onClick={() => initiateMove(0, -1)}><ChevronUp /></Button>
-        <div />
-        <Button size="icon" className="h-16 w-16 rounded-2xl" onClick={() => initiateMove(-1, 0)}><ChevronLeft /></Button>
-        <Button size="icon" className="h-16 w-16 rounded-2xl" onClick={() => initiateMove(0, 1)}><ChevronDown /></Button>
-        <Button size="icon" className="h-16 w-16 rounded-2xl" onClick={() => initiateMove(1, 0)}><ChevronRight /></Button>
-      </div>
+      <div className="w-full max-w-md bg-white/90 backdrop-blur-md p-4 rounded-3xl shadow-2xl border border-white/20 mt-auto">
+        <div className="bg-slate-100 rounded-2xl p-4 mb-4 text-center">
+          <p className="text-sm font-bold text-muted-foreground uppercase tracking-wider mb-1">Your Answer</p>
+          <div className="text-4xl font-display font-bold text-primary min-h-[3rem]">
+            {inputValue || " "}
+          </div>
+        </div>
 
-      <AnimatePresence>
-        {showProblem && (
-          <motion.div 
-            initial={{ opacity: 0, y: 100 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 100 }}
-            className="fixed inset-0 z-[100] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4"
+        <div className="grid grid-cols-3 gap-2">
+          {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
+            <Button 
+              key={num} 
+              variant="outline" 
+              className="h-14 text-2xl font-bold rounded-xl hover-elevate bg-white"
+              onClick={() => handleNumberInput(num.toString())}
+            >
+              {num}
+            </Button>
+          ))}
+          <Button 
+            variant="ghost" 
+            className="h-14 text-2xl font-bold rounded-xl hover-elevate bg-slate-100 text-destructive"
+            onClick={handleDelete}
           >
-            <MathProblem factorA={problem.a} factorB={problem.b} onAnswer={handleAnswer} />
-          </motion.div>
-        )}
-      </AnimatePresence>
+            <Delete className="w-6 h-6" />
+          </Button>
+          <Button 
+            variant="outline" 
+            className="h-14 text-2xl font-bold rounded-xl hover-elevate bg-white"
+            onClick={() => handleNumberInput("0")}
+          >
+            0
+          </Button>
+          <Button 
+            variant="default" 
+            className="h-14 text-2xl font-bold rounded-xl hover-elevate"
+            onClick={handleEnter}
+          >
+            <CornerDownLeft className="w-6 h-6" />
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }
