@@ -109,6 +109,23 @@ export default function Game() {
   };
 
   useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (gameState === "gameover" || showProblem) return; // if gameover or special problem modal is shown (though we don't use it anymore in this version)
+
+      if (e.key >= "0" && e.key <= "9") {
+        handleNumberInput(e.key);
+      } else if (e.key === "Backspace") {
+        handleDelete();
+      } else if (e.key === "Enter") {
+        handleEnter();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [inputValue, pos, grid, hasKey, level]); // Dependencies needed for handleEnter logic
+
+  useEffect(() => {
     resetLevel(1);
   }, []);
 
