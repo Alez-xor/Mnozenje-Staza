@@ -1,142 +1,161 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import confetti from "canvas-confetti";
 import { Character } from "@/components/Character";
 import { MathProblem } from "@/components/MathProblem";
 import { GameUI } from "@/components/GameUI";
+import { Key, DoorOpen, ChevronUp, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
-// Generate path positions for visual effect
-const generatePath = (length: number) => {
-  return Array.from({ length }, (_, i) => ({
-    id: i,
-    x: Math.sin(i * 0.5) * 80, // Zig-zag path
-    y: -i * 120, // Moving up
-  }));
-};
+const GRID_SIZE = 10;
 
 export default function Game() {
   const [, setLocation] = useLocation();
   const [score, setScore] = useState(0);
   const [streak, setStreak] = useState(0);
-  const [level, setLevel] = useState(0); // Current stone
-  const [gameState, setGameState] = useState<"playing" | "gameover">("playing");
+  const [pos, setPos] = useState({ x: 0, y: 0 });
+  const [hasKey, setHasKey] = useState(false);
   const [characterState, setCharacterState] = useState<"idle" | "jumping" | "happy" | "sad">("idle");
-  
-  // Problem state
+  const [showProblem, setShowProblem] = useState(false);
+  const [pendingMove, setPendingMove] = useState<{ x: number, y: number } | null>(null);
+  const [level, setLevel] = useState(1);
+
+  // Random positions for Key and Door
+  const [keyPos, setKeyPos] = useState({ x: 5, y: 5 });
+  const [doorPos, setDoorPos] = useState({ x: 9, y: 9 });
+
+  const resetLevel = (newLevel: number) => {
+    setHasKey(false);
+    setPos({ x: 0, y: 0 });
+    setLevel(newLevel);
+    
+    // Key must be at least 3 steps away
+    let kX, kY;
+    do {
+      kX = Math.floor(Math.random() * GRID_SIZE);
+      kY = Math.floor(Math.random() * GRID_SIZE);
+    } while (Math.abs(kX) + Math.abs(kY) < 3);
+    setKeyPos({ x: kX, y: kY });
+
+    // Door far away too
+    let dX, dY;
+    do {
+      dX = Math.floor(Math.random() * GRID_SIZE);
+      dY = Math.floor(Math.random() * GRID_SIZE);
+    } while ((Math.abs(dX - kX) + Math.abs(dY - kY) < 3) || (dX === 0 && dY === 0));
+    setDoorPos({ x: dX, y: dY });
+  };
+
+  useEffect(() => {
+    resetLevel(1);
+  }, []);
+
   const [problem, setProblem] = useState({ a: 2, b: 2 });
-  
-  // Visual path
-  const path = generatePath(20);
 
   const generateNewProblem = () => {
-    // Difficulty scales slightly with level
-    const max = Math.min(10, 3 + Math.floor(level / 3)); 
-    const min = Math.max(2, Math.floor(level / 5));
-    
-    const a = Math.floor(Math.random() * (max - min + 1)) + min;
+    const max = Math.min(10, 3 + level);
+    const a = Math.floor(Math.random() * (max - 2 + 1)) + 2;
     const b = Math.floor(Math.random() * 10) + 1;
     setProblem({ a, b });
   };
 
+  const initiateMove = (dx: number, dy: number) => {
+    const nx = pos.x + dx;
+    const ny = pos.y + dy;
+    if (nx >= 0 && nx < GRID_SIZE && ny >= 0 && ny < GRID_SIZE) {
+      setPendingMove({ x: nx, y: ny });
+      generateNewProblem();
+      setShowProblem(true);
+    }
+  };
+
   const handleAnswer = (isCorrect: boolean) => {
     if (isCorrect) {
-      // Success logic
-      const streakBonus = Math.floor(streak / 3) * 5;
-      setScore(s => s + 10 + streakBonus);
-      setStreak(s => s + 1);
-      setLevel(l => l + 1);
-      
-      // Animations
-      setCharacterState("jumping");
-      setTimeout(() => setCharacterState("happy"), 500);
-      
-      // Celebrate milestones
-      if ((level + 1) % 5 === 0) {
-        confetti({
-          particleCount: 100,
-          spread: 70,
-          origin: { y: 0.6 }
-        });
+      if (pendingMove) {
+        setPos(pendingMove);
+        setScore(s => s + 10);
+        setStreak(s => s + 1);
+        setCharacterState("jumping");
+        
+        // Check collectibles
+        if (pendingMove.x === keyPos.x && pendingMove.y === keyPos.y && !hasKey) {
+          setHasKey(true);
+          confetti({ particleCount: 50, spread: 40, origin: { y: 0.8 } });
+        }
+        
+        // Check goal
+        if (pendingMove.x === doorPos.x && pendingMove.y === doorPos.y && hasKey) {
+          confetti({ particleCount: 150, spread: 100, origin: { y: 0.6 } });
+          setTimeout(() => resetLevel(level + 1), 1000);
+        }
+
+        setTimeout(() => setCharacterState("idle"), 500);
       }
-      
-      // Next problem after delay
-      setTimeout(() => {
-        setCharacterState("idle");
-        generateNewProblem();
-      }, 1000);
-      
+      setShowProblem(false);
+      setPendingMove(null);
     } else {
-      // Failure logic
       setCharacterState("sad");
       setStreak(0);
-      
-      // Shake effect on screen? handled by component state
-      
-      // Slight delay then Game Over
       setTimeout(() => {
-        setGameState("gameover");
-        // Redirect to GameOver page with score
-        // We pass score via URL params for simplicity in this generated stack
+        setCharacterState("idle");
         setLocation(`/game-over?score=${score}`);
       }, 1000);
     }
   };
 
   return (
-    <div className="min-h-screen bg-sky-100 overflow-hidden relative">
+    <div className="min-h-screen bg-sky-100 flex flex-col items-center justify-center p-4">
       <GameUI score={score} streak={streak} />
 
-      {/* Game World Container - Moves down as player moves up */}
-      <motion.div 
-        animate={{ y: level * 120 + 300 }}
-        transition={{ type: "spring", stiffness: 50 }}
-        className="absolute left-1/2 w-full max-w-lg -translate-x-1/2 bottom-0 h-full"
-        style={{ transformOrigin: "bottom center" }}
-      >
-        {/* Path/Stones */}
-        {path.map((stone, index) => (
-          <div
-            key={stone.id}
-            className={`absolute w-32 h-16 rounded-[100%] border-b-8 border-black/10 flex items-center justify-center transition-colors duration-300
-              ${index < level ? 'bg-green-400 opacity-50' : index === level ? 'bg-white' : 'bg-white/60'}
-            `}
-            style={{ 
-              left: `calc(50% + ${stone.x}px)`, 
-              bottom: `${-stone.y}px`,
-              transform: 'translateX(-50%)',
-              zIndex: 10
-            }}
-          >
-            {/* Stone Detail */}
-            <div className="w-20 h-8 bg-black/5 rounded-full blur-[2px]" />
-          </div>
-        ))}
+      <div className="relative bg-white/50 backdrop-blur rounded-xl p-2 shadow-2xl border-4 border-white">
+        <div className="grid grid-cols-10 gap-1 bg-slate-200 p-1 rounded-lg">
+          {Array.from({ length: GRID_SIZE * GRID_SIZE }).map((_, i) => {
+            const x = i % GRID_SIZE;
+            const y = Math.floor(i / GRID_SIZE);
+            const isPlayer = pos.x === x && pos.y === y;
+            const isKey = keyPos.x === x && keyPos.y === y && !hasKey;
+            const isDoor = doorPos.x === x && doorPos.y === y;
 
-        {/* Character follows the current stone level */}
-        <div 
-          className="absolute transition-all duration-500 ease-out z-20"
-          style={{ 
-            left: `calc(50% + ${path[level]?.x || 0}px)`, 
-            bottom: `${-(path[level]?.y || 0) + 40}px`,
-            transform: 'translateX(-50%)' 
-          }}
-        >
-          <Character state={characterState} />
+            return (
+              <div 
+                key={i} 
+                className="w-8 h-8 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-white rounded-md flex items-center justify-center relative transition-colors"
+              >
+                {isDoor && <DoorOpen className={`w-6 h-6 ${hasKey ? 'text-green-500' : 'text-slate-300'}`} />}
+                {isKey && <Key className="w-5 h-5 text-yellow-500 animate-bounce" />}
+                {isPlayer && (
+                  <motion.div layoutId="player" className="z-10">
+                    <Character state={characterState} />
+                  </motion.div>
+                )}
+              </div>
+            );
+          })}
         </div>
-
-        {/* Water/Background decoration */}
-        <div className="absolute -bottom-[2000px] left-1/2 -translate-x-1/2 w-[200vw] h-[4000px] bg-sky-200/30 -z-10 rounded-full blur-3xl" />
-      </motion.div>
-
-      {/* Interaction Layer */}
-      <div className="fixed bottom-0 left-0 right-0 p-6 pb-12 bg-gradient-to-t from-background via-background/90 to-transparent pt-32 z-50">
-        <MathProblem 
-          factorA={problem.a} 
-          factorB={problem.b} 
-          onAnswer={handleAnswer} 
-        />
       </div>
+
+      <div className="mt-8 grid grid-cols-3 gap-2">
+        <div />
+        <Button size="icon" className="h-16 w-16 rounded-2xl" onClick={() => initiateMove(0, -1)}><ChevronUp /></Button>
+        <div />
+        <Button size="icon" className="h-16 w-16 rounded-2xl" onClick={() => initiateMove(-1, 0)}><ChevronLeft /></Button>
+        <Button size="icon" className="h-16 w-16 rounded-2xl" onClick={() => initiateMove(0, 1)}><ChevronDown /></Button>
+        <Button size="icon" className="h-16 w-16 rounded-2xl" onClick={() => initiateMove(1, 0)}><ChevronRight /></Button>
+      </div>
+
+      <AnimatePresence>
+        {showProblem && (
+          <motion.div 
+            initial={{ opacity: 0, y: 100 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 100 }}
+            className="fixed inset-0 z-[100] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <MathProblem factorA={problem.a} factorB={problem.b} onAnswer={handleAnswer} />
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
