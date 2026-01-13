@@ -7,8 +7,8 @@ import { GameUI } from "@/components/GameUI";
 import { Key, DoorOpen, Delete, CornerDownLeft, Ban } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-const ROWS = 6;
-const COLS = 7;
+const ROWS = 7;
+const COLS = 6;
 
 interface GridCell {
   a: number;
@@ -40,14 +40,12 @@ export default function Game() {
       for (let x = 0; x < COLS; x++) {
         const a = Math.floor(Math.random() * (maxFactor - 2 + 1)) + 2;
         const b = Math.floor(Math.random() * 10) + 1;
-        // Starting from level 2, add some walls (approx 15% of cells)
         const isWall = lvl > 1 && Math.random() < 0.15 && (x !== currentPos.x || y !== currentPos.y);
         row.push({ a, b, result: a * b, isWall });
       }
       newGrid.push(row);
     }
     
-    // Ensure Key and Door are not on walls
     return newGrid;
   };
 
@@ -67,7 +65,6 @@ export default function Game() {
       
       if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS) {
         let cell = currentGrid[ny][nx];
-        // If it's a wall, we don't need a unique result, but let's clear results for clarity
         if (cell.isWall) continue;
 
         while (resultsInVicinity.has(cell.result)) {
@@ -90,7 +87,6 @@ export default function Game() {
     
     let newGrid = generateGrid(newLevel, startPos);
     
-    // Position Key and Door, and ensure they aren't walls
     let kX, kY;
     do {
       kX = Math.floor(Math.random() * COLS);
@@ -107,7 +103,6 @@ export default function Game() {
     setDoorPos({ x: dX, y: dY });
     newGrid[dY][dX].isWall = false;
 
-    // Finally ensure directions from start are unique
     const maxFactor = Math.min(10, 3 + newLevel);
     setGrid(ensureUniqueDirections(newGrid, startPos, maxFactor));
     setInputValue("");
@@ -185,91 +180,97 @@ export default function Game() {
   };
 
   return (
-    <div className="min-h-screen bg-sky-100 flex flex-col items-center justify-start p-4 pt-16">
+    <div className="min-h-screen bg-sky-100 flex flex-col items-center justify-start p-2 pt-12 md:p-4 md:pt-16">
       <GameUI score={score} streak={streak} />
 
-      <div className="w-full max-w-4xl overflow-auto mb-4 custom-scrollbar">
-        <div className="relative bg-white/50 backdrop-blur rounded-xl p-2 shadow-2xl border-4 border-white inline-block min-w-max mx-auto">
-          <div className="grid grid-cols-7 gap-1 bg-slate-200 p-1 rounded-lg">
-            {grid.map((row, y) => 
-              row.map((cell, x) => {
-                const isPlayer = pos.x === x && pos.y === y;
-                const isKey = keyPos.x === x && keyPos.y === y && !hasKey;
-                const isDoor = doorPos.x === x && doorPos.y === y;
-                const isAdjacent = Math.abs(pos.x - x) + Math.abs(pos.y - y) === 1;
+      <div className="flex flex-col lg:flex-row items-center lg:items-start justify-center gap-4 w-full max-w-6xl mt-4">
+        {/* Grid Section */}
+        <div className="overflow-auto custom-scrollbar flex-shrink-0">
+          <div className="relative bg-white/50 backdrop-blur rounded-xl p-2 shadow-2xl border-4 border-white inline-block min-w-max">
+            <div className="grid grid-cols-6 gap-1 bg-slate-200 p-1 rounded-lg">
+              {grid.map((row, y) => 
+                row.map((cell, x) => {
+                  const isPlayer = pos.x === x && pos.y === y;
+                  const isKey = keyPos.x === x && keyPos.y === y && !hasKey;
+                  const isDoor = doorPos.x === x && doorPos.y === y;
+                  const isAdjacent = Math.abs(pos.x - x) + Math.abs(pos.y - y) === 1;
 
-                if (cell.isWall) {
+                  if (cell.isWall) {
+                    return (
+                      <div 
+                        key={`${x}-${y}`} 
+                        className="w-14 h-14 sm:w-16 sm:h-16 md:w-20 md:h-20 bg-slate-300 rounded-md flex items-center justify-center opacity-40 shadow-inner"
+                      >
+                        <Ban className="w-6 h-6 sm:w-8 sm:h-8 text-slate-500" />
+                      </div>
+                    );
+                  }
+
                   return (
                     <div 
                       key={`${x}-${y}`} 
-                      className="w-16 h-16 sm:w-20 sm:h-20 bg-slate-300 rounded-md flex items-center justify-center border-2 border-transparent opacity-40 shadow-inner"
+                      className={`w-14 h-14 sm:w-16 sm:h-16 md:w-20 md:h-20 bg-white rounded-md flex flex-col items-center justify-center relative transition-all border-2 ${isAdjacent ? 'border-primary/40 bg-primary/10 shadow-inner' : 'border-transparent'}`}
                     >
-                      <Ban className="w-8 h-8 text-slate-500" />
+                      <span className="text-base sm:text-xl md:text-2xl font-black text-slate-800">{cell.a}×{cell.b}</span>
+                      {isDoor && <DoorOpen className={`w-5 h-5 sm:w-6 sm:h-6 mt-0.5 ${hasKey ? 'text-green-500' : 'text-slate-300'}`} />}
+                      {isKey && <Key className="w-4 h-4 sm:w-5 sm:h-5 text-yellow-500 animate-bounce mt-0.5" />}
+                      {isPlayer && (
+                        <motion.div layoutId="player" className="absolute inset-0 flex items-center justify-center z-10 bg-white/80 rounded-md">
+                          <Character state={characterState} />
+                        </motion.div>
+                      )}
                     </div>
                   );
-                }
-
-                return (
-                  <div 
-                    key={`${x}-${y}`} 
-                    className={`w-16 h-16 sm:w-20 sm:h-20 bg-white rounded-md flex flex-col items-center justify-center relative transition-all border-2 ${isAdjacent ? 'border-primary/30 bg-primary/5 shadow-inner' : 'border-transparent'}`}
-                  >
-                    <span className="text-xs sm:text-base font-black text-slate-700">{cell.a}×{cell.b}</span>
-                    {isDoor && <DoorOpen className={`w-6 h-6 mt-1 ${hasKey ? 'text-green-500' : 'text-slate-300'}`} />}
-                    {isKey && <Key className="w-5 h-5 text-yellow-500 animate-bounce mt-1" />}
-                    {isPlayer && (
-                      <motion.div layoutId="player" className="absolute inset-0 flex items-center justify-center z-10 bg-white/80 rounded-md">
-                        <Character state={characterState} />
-                      </motion.div>
-                    )}
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
-      </div>
-
-      <div className="w-full max-w-md bg-white/90 backdrop-blur-md p-4 rounded-3xl shadow-2xl border border-white/20 mt-auto">
-        <div className="bg-slate-100 rounded-2xl p-4 mb-4 text-center">
-          <p className="text-sm font-bold text-muted-foreground uppercase tracking-wider mb-1">Your Answer</p>
-          <div className="text-4xl font-display font-bold text-primary min-h-[3rem]">
-            {inputValue || " "}
+                })
+              )}
+            </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2">
-          {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
-            <Button 
-              key={num} 
-              variant="outline" 
-              className="h-14 text-2xl font-bold rounded-xl hover-elevate bg-white"
-              onClick={() => handleNumberInput(num.toString())}
-            >
-              {num}
-            </Button>
-          ))}
-          <Button 
-            variant="ghost" 
-            className="h-14 text-2xl font-bold rounded-xl hover-elevate bg-slate-100 text-destructive"
-            onClick={handleDelete}
-          >
-            <Delete className="w-6 h-6" />
-          </Button>
-          <Button 
-            variant="outline" 
-            className="h-14 text-2xl font-bold rounded-xl hover-elevate bg-white"
-            onClick={() => handleNumberInput("0")}
-          >
-            0
-          </Button>
-          <Button 
-            variant="default" 
-            className="h-14 text-2xl font-bold rounded-xl hover-elevate"
-            onClick={handleEnter}
-          >
-            <CornerDownLeft className="w-6 h-6" />
-          </Button>
+        {/* Numeric Keypad Section */}
+        <div className="w-full max-w-[320px] lg:max-w-[400px] flex flex-col gap-4">
+          <div className="bg-white/90 backdrop-blur-md p-4 rounded-3xl shadow-xl border border-white/20">
+            <div className="bg-slate-100 rounded-2xl p-3 mb-4 text-center">
+              <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-0.5">Your Answer</p>
+              <div className="text-4xl font-display font-bold text-primary min-h-[3rem] flex items-center justify-center">
+                {inputValue || " "}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
+                <Button 
+                  key={num} 
+                  variant="outline" 
+                  className="h-14 sm:h-16 text-2xl font-bold rounded-xl hover-elevate bg-white shadow-sm"
+                  onClick={() => handleNumberInput(num.toString())}
+                >
+                  {num}
+                </Button>
+              ))}
+              <Button 
+                variant="ghost" 
+                className="h-14 sm:h-16 text-2xl font-bold rounded-xl hover-elevate bg-slate-100 text-destructive"
+                onClick={handleDelete}
+              >
+                <Delete className="w-6 h-6" />
+              </Button>
+              <Button 
+                variant="outline" 
+                className="h-14 sm:h-16 text-2xl font-bold rounded-xl hover-elevate bg-white shadow-sm"
+                onClick={() => handleNumberInput("0")}
+              >
+                0
+              </Button>
+              <Button 
+                variant="default" 
+                className="h-14 sm:h-16 text-2xl font-bold rounded-xl hover-elevate shadow-md"
+                onClick={handleEnter}
+              >
+                <CornerDownLeft className="w-6 h-6" />
+              </Button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
