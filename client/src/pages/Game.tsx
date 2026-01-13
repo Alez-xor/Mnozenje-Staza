@@ -7,7 +7,8 @@ import { GameUI } from "@/components/GameUI";
 import { Key, DoorOpen, Delete, CornerDownLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-const GRID_SIZE = 10;
+const ROWS = 6;
+const COLS = 7;
 
 interface GridCell {
   a: number;
@@ -27,17 +28,16 @@ export default function Game() {
 
   // Grid with problems
   const [grid, setGrid] = useState<GridCell[][]>([]);
-  const [keyPos, setKeyPos] = useState({ x: 5, y: 5 });
-  const [doorPos, setDoorPos] = useState({ x: 9, y: 9 });
+  const [keyPos, setKeyPos] = useState({ x: 3, y: 3 });
+  const [doorPos, setDoorPos] = useState({ x: COLS - 1, y: ROWS - 1 });
 
   const generateGrid = (lvl: number, currentPos: {x: number, y: number}) => {
     const newGrid: GridCell[][] = [];
     const maxFactor = Math.min(10, 3 + lvl);
     
-    // First, fill the grid randomly
-    for (let y = 0; y < GRID_SIZE; y++) {
+    for (let y = 0; y < ROWS; y++) {
       const row: GridCell[] = [];
-      for (let x = 0; x < GRID_SIZE; x++) {
+      for (let x = 0; x < COLS; x++) {
         const a = Math.floor(Math.random() * (maxFactor - 2 + 1)) + 2;
         const b = Math.floor(Math.random() * 10) + 1;
         row.push({ a, b, result: a * b });
@@ -62,9 +62,8 @@ export default function Game() {
       const nx = playerPos.x + dir.dx;
       const ny = playerPos.y + dir.dy;
       
-      if (nx >= 0 && nx < GRID_SIZE && ny >= 0 && ny < GRID_SIZE) {
+      if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS) {
         let cell = currentGrid[ny][nx];
-        // If this result already exists in another direction, regenerate until unique
         while (resultsInVicinity.has(cell.result)) {
           const a = Math.floor(Math.random() * (maxFactor - 2 + 1)) + 2;
           const b = Math.floor(Math.random() * 10) + 1;
@@ -87,16 +86,16 @@ export default function Game() {
     
     let kX, kY;
     do {
-      kX = Math.floor(Math.random() * GRID_SIZE);
-      kY = Math.floor(Math.random() * GRID_SIZE);
+      kX = Math.floor(Math.random() * COLS);
+      kY = Math.floor(Math.random() * ROWS);
     } while (Math.abs(kX) + Math.abs(kY) < 3);
     setKeyPos({ x: kX, y: kY });
 
     let dX, dY;
     do {
-      dX = Math.floor(Math.random() * GRID_SIZE);
-      dY = Math.floor(Math.random() * GRID_SIZE);
-    } while ((Math.abs(dX - kX) + Math.abs(dY - kY) < 3) || (dX === 0 && dY === 0));
+      dX = Math.floor(Math.random() * COLS);
+      dY = Math.floor(Math.random() * ROWS);
+    } while ((Math.abs(dX - kX) + Math.abs(dY - kY) < 2) || (dX === 0 && dY === 0));
     setDoorPos({ x: dX, y: dY });
   };
 
@@ -130,7 +129,7 @@ export default function Game() {
       const nx = pos.x + dir.dx;
       const ny = pos.y + dir.dy;
       
-      if (nx >= 0 && nx < GRID_SIZE && ny >= 0 && ny < GRID_SIZE) {
+      if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS) {
         if (grid[ny][nx].result === answer) {
           foundMove = { x: nx, y: ny };
           break;
@@ -146,7 +145,6 @@ export default function Game() {
       setCharacterState("jumping");
       setInputValue("");
       
-      // Update grid to ensure unique directions for the new position
       const maxFactor = Math.min(10, 3 + level);
       setGrid(prev => ensureUniqueDirections([...prev.map(row => [...row])], nextPos, maxFactor));
 
@@ -178,7 +176,7 @@ export default function Game() {
 
       <div className="w-full max-w-4xl overflow-auto mb-4 custom-scrollbar">
         <div className="relative bg-white/50 backdrop-blur rounded-xl p-2 shadow-2xl border-4 border-white inline-block min-w-max mx-auto">
-          <div className="grid grid-cols-10 gap-1 bg-slate-200 p-1 rounded-lg">
+          <div className="grid grid-cols-7 gap-1 bg-slate-200 p-1 rounded-lg">
             {grid.map((row, y) => 
               row.map((cell, x) => {
                 const isPlayer = pos.x === x && pos.y === y;
@@ -189,11 +187,11 @@ export default function Game() {
                 return (
                   <div 
                     key={`${x}-${y}`} 
-                    className={`w-14 h-14 sm:w-16 sm:h-16 bg-white rounded-md flex flex-col items-center justify-center relative transition-all border-2 ${isAdjacent ? 'border-primary/30 bg-primary/5 shadow-inner' : 'border-transparent'}`}
+                    className={`w-16 h-16 sm:w-20 sm:h-20 bg-white rounded-md flex flex-col items-center justify-center relative transition-all border-2 ${isAdjacent ? 'border-primary/30 bg-primary/5 shadow-inner' : 'border-transparent'}`}
                   >
-                    <span className="text-[10px] sm:text-xs font-bold text-slate-500">{cell.a}×{cell.b}</span>
-                    {isDoor && <DoorOpen className={`w-5 h-5 mt-1 ${hasKey ? 'text-green-500' : 'text-slate-300'}`} />}
-                    {isKey && <Key className="w-4 h-4 text-yellow-500 animate-bounce mt-1" />}
+                    <span className="text-xs sm:text-base font-black text-slate-700">{cell.a}×{cell.b}</span>
+                    {isDoor && <DoorOpen className={`w-6 h-6 mt-1 ${hasKey ? 'text-green-500' : 'text-slate-300'}`} />}
+                    {isKey && <Key className="w-5 h-5 text-yellow-500 animate-bounce mt-1" />}
                     {isPlayer && (
                       <motion.div layoutId="player" className="absolute inset-0 flex items-center justify-center z-10 bg-white/80 rounded-md">
                         <Character state={characterState} />
