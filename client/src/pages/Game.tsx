@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import confetti from "canvas-confetti";
 import { Character } from "@/components/Character";
 import { GameUI } from "@/components/GameUI";
-import { Key, DoorOpen, Delete, CornerDownLeft } from "lucide-react";
+import { Key, DoorOpen, Delete, CornerDownLeft, Ban } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 const ROWS = 6;
@@ -14,6 +14,7 @@ interface GridCell {
   a: number;
   b: number;
   result: number;
+  isWall: boolean;
 }
 
 export default function Game() {
@@ -26,7 +27,6 @@ export default function Game() {
   const [level, setLevel] = useState(1);
   const [inputValue, setInputValue] = useState("");
 
-  // Grid with problems
   const [grid, setGrid] = useState<GridCell[][]>([]);
   const [keyPos, setKeyPos] = useState({ x: 3, y: 3 });
   const [doorPos, setDoorPos] = useState({ x: COLS - 1, y: ROWS - 1 });
@@ -40,12 +40,15 @@ export default function Game() {
       for (let x = 0; x < COLS; x++) {
         const a = Math.floor(Math.random() * (maxFactor - 2 + 1)) + 2;
         const b = Math.floor(Math.random() * 10) + 1;
-        row.push({ a, b, result: a * b });
+        // Starting from level 2, add some walls (approx 15% of cells)
+        const isWall = lvl > 1 && Math.random() < 0.15 && (x !== currentPos.x || y !== currentPos.y);
+        row.push({ a, b, result: a * b, isWall });
       }
       newGrid.push(row);
     }
     
-    return ensureUniqueDirections(newGrid, currentPos, maxFactor);
+    // Ensure Key and Door are not on walls
+    return newGrid;
   };
 
   const ensureUniqueDirections = (currentGrid: GridCell[][], playerPos: {x: number, y: number}, maxFactor: number) => {
@@ -64,10 +67,13 @@ export default function Game() {
       
       if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS) {
         let cell = currentGrid[ny][nx];
+        // If it's a wall, we don't need a unique result, but let's clear results for clarity
+        if (cell.isWall) continue;
+
         while (resultsInVicinity.has(cell.result)) {
           const a = Math.floor(Math.random() * (maxFactor - 2 + 1)) + 2;
           const b = Math.floor(Math.random() * 10) + 1;
-          cell = { a, b, result: a * b };
+          cell = { ...cell, a, b, result: a * b };
         }
         currentGrid[ny][nx] = cell;
         resultsInVicinity.add(cell.result);
@@ -81,22 +87,30 @@ export default function Game() {
     const startPos = { x: 0, y: 0 };
     setPos(startPos);
     setLevel(newLevel);
-    setGrid(generateGrid(newLevel, startPos));
-    setInputValue("");
     
+    let newGrid = generateGrid(newLevel, startPos);
+    
+    // Position Key and Door, and ensure they aren't walls
     let kX, kY;
     do {
       kX = Math.floor(Math.random() * COLS);
       kY = Math.floor(Math.random() * ROWS);
-    } while (Math.abs(kX) + Math.abs(kY) < 3);
+    } while (Math.abs(kX) + Math.abs(kY) < 3 || newGrid[kY][kX].isWall);
     setKeyPos({ x: kX, y: kY });
+    newGrid[kY][kX].isWall = false;
 
     let dX, dY;
     do {
       dX = Math.floor(Math.random() * COLS);
       dY = Math.floor(Math.random() * ROWS);
-    } while ((Math.abs(dX - kX) + Math.abs(dY - kY) < 2) || (dX === 0 && dY === 0));
+    } while ((Math.abs(dX - kX) + Math.abs(dY - kY) < 2) || (dX === 0 && dY === 0) || newGrid[dY][dX].isWall);
     setDoorPos({ x: dX, y: dY });
+    newGrid[dY][dX].isWall = false;
+
+    // Finally ensure directions from start are unique
+    const maxFactor = Math.min(10, 3 + newLevel);
+    setGrid(ensureUniqueDirections(newGrid, startPos, maxFactor));
+    setInputValue("");
   };
 
   useEffect(() => {
@@ -130,7 +144,7 @@ export default function Game() {
       const ny = pos.y + dir.dy;
       
       if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS) {
-        if (grid[ny][nx].result === answer) {
+        if (!grid[ny][nx].isWall && grid[ny][nx].result === answer) {
           foundMove = { x: nx, y: ny };
           break;
         }
@@ -183,6 +197,17 @@ export default function Game() {
                 const isKey = keyPos.x === x && keyPos.y === y && !hasKey;
                 const isDoor = doorPos.x === x && doorPos.y === y;
                 const isAdjacent = Math.abs(pos.x - x) + Math.abs(pos.y - y) === 1;
+
+                if (cell.isWall) {
+                  return (
+                    <div 
+                      key={`${x}-${y}`} 
+                      className="w-16 h-16 sm:w-20 sm:h-20 bg-slate-300 rounded-md flex items-center justify-center border-2 border-transparent opacity-40 shadow-inner"
+                    >
+                      <Ban className="w-8 h-8 text-slate-500" />
+                    </div>
+                  );
+                }
 
                 return (
                   <div 
