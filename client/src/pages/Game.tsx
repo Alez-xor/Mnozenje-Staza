@@ -110,7 +110,7 @@ export default function Game() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (gameState === "gameover" || showProblem) return; // if gameover or special problem modal is shown (though we don't use it anymore in this version)
+      if (showProblem) return; // if special problem modal is shown
 
       if (e.key >= "0" && e.key <= "9") {
         handleNumberInput(e.key);
