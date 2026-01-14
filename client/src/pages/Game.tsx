@@ -135,26 +135,45 @@ export default function Game() {
 
       dragonIntervalRef.current = setInterval(() => {
         setDragonPos(prev => {
-          const dx = pos.x - prev.x;
-          const dy = pos.y - prev.y;
+          let nextX = prev.x;
+          let nextY = prev.y;
 
-          let nx = prev.x;
-          let ny = prev.y;
+          // Potential moves for the dragon
+          const candidates: { x: number; y: number; dist: number }[] = [];
+          
+          const dragonDirections = [
+            { dx: 1, dy: 0 },
+            { dx: -1, dy: 0 },
+            { dx: 0, dy: 1 },
+            { dx: 0, dy: -1 }
+          ];
 
-          if (Math.abs(dx) > Math.abs(dy)) {
-            nx += dx > 0 ? 1 : -1;
-          } else if (dy !== 0) {
-            ny += dy > 0 ? 1 : -1;
-          } else if (dx !== 0) {
-            nx += dx > 0 ? 1 : -1;
+          for (const d of dragonDirections) {
+            const tx = prev.x + d.dx;
+            const ty = prev.y + d.dy;
+            
+            // Dragon must stay within bounds and not move into walls
+            if (tx >= 0 && tx < COLS && ty >= 0 && ty < ROWS && !grid[ty][tx].isWall) {
+              const distance = Math.abs(pos.x - tx) + Math.abs(pos.y - ty);
+              candidates.push({ x: tx, y: ty, dist: distance });
+            }
           }
 
-          // Check for collision
-          if (nx === pos.x && ny === pos.y) {
+          if (candidates.length > 0) {
+            // Sort candidates by distance to player (Manhattan distance)
+            candidates.sort((a, b) => a.dist - b.dist);
+            
+            // Pick the best move (the one that minimizes distance to player)
+            nextX = candidates[0].x;
+            nextY = candidates[0].y;
+          }
+
+          // Check for collision after move
+          if (nextX === pos.x && nextY === pos.y) {
             handleGameOver();
           }
 
-          return { x: nx, y: ny };
+          return { x: nextX, y: nextY };
         });
       }, speed);
     }
