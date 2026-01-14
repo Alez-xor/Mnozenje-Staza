@@ -314,14 +314,14 @@ export default function Game() {
   }, [inputValue, pos, grid, hasKey, level, dragonPos]);
 
   return (
-    <div className="min-h-screen bg-sky-100 flex flex-col items-center justify-start p-2 pt-12 md:p-4 md:pt-16">
+    <div className="min-h-screen bg-sky-100 flex flex-col items-center justify-start p-2 pt-12 md:p-4 md:pt-16 overflow-x-hidden">
       <GameUI score={score} streak={streak} />
 
-      <div className="flex flex-col lg:flex-row items-center lg:items-start justify-center gap-4 w-full max-w-6xl mt-4">
+      <div className="flex flex-col lg:flex-row items-center lg:items-center justify-center gap-4 w-full max-w-7xl mt-4 px-2">
         {/* Grid Section */}
-        <div className="overflow-auto custom-scrollbar flex-shrink-0">
-          <div className="relative bg-white/50 backdrop-blur rounded-xl p-2 shadow-2xl border-4 border-white inline-block min-w-max">
-            <div className="grid grid-cols-6 gap-1 bg-slate-200 p-1 rounded-lg">
+        <div className="w-full flex justify-center lg:w-auto">
+          <div className="relative bg-white/50 backdrop-blur rounded-xl p-1.5 sm:p-2 shadow-2xl border-2 sm:border-4 border-white w-fit max-w-full">
+            <div className="grid grid-cols-6 gap-0.5 sm:gap-1 bg-slate-200 p-0.5 sm:p-1 rounded-lg">
               {grid.map((row, y) => 
                 row.map((cell, x) => {
                   const isPlayer = pos.x === x && pos.y === y;
@@ -334,9 +334,9 @@ export default function Game() {
                     return (
                       <div 
                         key={`${x}-${y}`} 
-                        className="w-14 h-14 sm:w-16 sm:h-16 md:w-20 md:h-20 bg-slate-300 rounded-md flex items-center justify-center opacity-40 shadow-inner"
+                        className="w-10 h-10 xs:w-12 xs:h-12 sm:w-16 sm:h-16 md:w-20 md:h-20 bg-slate-300 rounded-md flex items-center justify-center opacity-40 shadow-inner"
                       >
-                        <Ban className="w-6 h-6 sm:w-8 sm:h-8 text-slate-500" />
+                        <Ban className="w-4 h-4 sm:w-8 sm:h-8 text-slate-500" />
                       </div>
                     );
                   }
@@ -344,11 +344,11 @@ export default function Game() {
                   return (
                     <div 
                       key={`${x}-${y}`} 
-                      className={`w-14 h-14 sm:w-16 sm:h-16 md:w-20 md:h-20 bg-white rounded-md flex flex-col items-center justify-center relative transition-all border-2 ${isAdjacent ? 'border-primary/40 bg-primary/10 shadow-inner' : 'border-transparent'}`}
+                      className={`w-10 h-10 xs:w-12 xs:h-12 sm:w-16 sm:h-16 md:w-20 md:h-20 bg-white rounded-md flex flex-col items-center justify-center relative transition-all border-2 ${isAdjacent ? 'border-primary/40 bg-primary/10 shadow-inner' : 'border-transparent'}`}
                     >
-                      <span className="text-base sm:text-xl md:text-2xl font-black text-slate-800">{cell.a}×{cell.b}</span>
-                      {isDoor && <DoorOpen className={`w-5 h-5 sm:w-6 sm:h-6 mt-0.5 ${hasKey ? 'text-green-500' : 'text-slate-300'}`} />}
-                      {isKey && <Key className="w-4 h-4 sm:w-5 sm:h-5 text-yellow-500 animate-bounce mt-0.5" />}
+                      <span className="text-[10px] xs:text-xs sm:text-xl md:text-2xl font-black text-slate-800 leading-none">{cell.a}×{cell.b}</span>
+                      {isDoor && <DoorOpen className={`w-3 h-3 sm:w-6 sm:h-6 mt-0.5 ${hasKey ? 'text-green-500' : 'text-slate-300'}`} />}
+                      {isKey && <Key className="w-3 h-3 sm:w-5 sm:h-5 text-yellow-500 animate-bounce mt-0.5" />}
                       {isDragon && (
                         <motion.div 
                           layoutId="dragon"
@@ -356,7 +356,7 @@ export default function Game() {
                           animate={{ scale: 1 }}
                           className="absolute inset-0 flex items-center justify-center z-10 text-red-500"
                         >
-                          <Flame className="w-8 h-8 sm:w-10 sm:h-10 fill-red-500 animate-pulse" />
+                          <Flame className="w-4 h-4 sm:w-10 sm:h-10 fill-red-500 animate-pulse" />
                         </motion.div>
                       )}
                       {isPlayer && (
@@ -373,21 +373,21 @@ export default function Game() {
         </div>
 
         {/* Numeric Keypad Section */}
-        <div className="w-full max-w-[320px] lg:max-w-[400px] flex flex-col gap-4">
-          <div className="bg-white/90 backdrop-blur-md p-4 rounded-3xl shadow-xl border border-white/20">
-            <div className="bg-slate-100 rounded-2xl p-3 mb-4 text-center">
-              <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-0.5">Your Answer</p>
-              <div className="text-4xl font-display font-bold text-primary min-h-[3rem] flex items-center justify-center">
+        <div className="w-full max-w-[320px] sm:max-w-[400px] flex flex-col gap-2 sm:gap-4">
+          <div className="bg-white/90 backdrop-blur-md p-3 sm:p-4 rounded-3xl shadow-xl border border-white/20">
+            <div className="bg-slate-100 rounded-2xl p-2 sm:p-3 mb-2 sm:mb-4 text-center">
+              <p className="text-[10px] sm:text-xs font-bold text-muted-foreground uppercase tracking-wider mb-0.5">Your Answer</p>
+              <div className="text-2xl sm:text-4xl font-display font-bold text-primary min-h-[2.5rem] sm:min-h-[3rem] flex items-center justify-center">
                 {inputValue || " "}
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
               {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
                 <Button 
                   key={num} 
                   variant="outline" 
-                  className="h-14 sm:h-16 text-2xl font-bold rounded-xl hover-elevate bg-white shadow-sm"
+                  className="h-10 sm:h-16 text-xl sm:text-2xl font-bold rounded-xl hover-elevate bg-white shadow-sm"
                   onClick={() => handleNumberInput(num.toString())}
                 >
                   {num}
@@ -395,24 +395,24 @@ export default function Game() {
               ))}
               <Button 
                 variant="ghost" 
-                className="h-14 sm:h-16 text-2xl font-bold rounded-xl hover-elevate bg-slate-100 text-destructive"
+                className="h-10 sm:h-16 text-xl sm:text-2xl font-bold rounded-xl hover-elevate bg-slate-100 text-destructive"
                 onClick={handleDelete}
               >
-                <Delete className="w-6 h-6" />
+                <Delete className="w-5 h-5 sm:w-6 sm:h-6" />
               </Button>
               <Button 
                 variant="outline" 
-                className="h-14 sm:h-16 text-2xl font-bold rounded-xl hover-elevate bg-white shadow-sm"
+                className="h-10 sm:h-16 text-xl sm:text-2xl font-bold rounded-xl hover-elevate bg-white shadow-sm"
                 onClick={() => handleNumberInput("0")}
               >
                 0
               </Button>
               <Button 
                 variant="default" 
-                className="h-14 sm:h-16 text-2xl font-bold rounded-xl hover-elevate shadow-md"
+                className="h-10 sm:h-16 text-xl sm:text-2xl font-bold rounded-xl hover-elevate shadow-md"
                 onClick={handleEnter}
               >
-                <CornerDownLeft className="w-6 h-6" />
+                <CornerDownLeft className="w-5 h-5 sm:w-6 sm:h-6" />
               </Button>
             </div>
           </div>
