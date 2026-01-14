@@ -1,10 +1,10 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import confetti from "canvas-confetti";
 import { Character } from "@/components/Character";
 import { GameUI } from "@/components/GameUI";
-import { Key, DoorOpen, Delete, CornerDownLeft, Ban } from "lucide-react";
+import { Key, DoorOpen, Delete, CornerDownLeft, Ban, Flame } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 const ROWS = 7;
@@ -30,6 +30,10 @@ export default function Game() {
   const [grid, setGrid] = useState<GridCell[][]>([]);
   const [keyPos, setKeyPos] = useState({ x: 3, y: 3 });
   const [doorPos, setDoorPos] = useState({ x: COLS - 1, y: ROWS - 1 });
+
+  // Dragon state
+  const [dragonPos, setDragonPos] = useState({ x: COLS - 1, y: ROWS - 1 });
+  const dragonIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
   const generateGrid = (lvl: number, currentPos: {x: number, y: number}) => {
     const newGrid: GridCell[][] = [];
@@ -103,31 +107,73 @@ export default function Game() {
     setDoorPos({ x: dX, y: dY });
     newGrid[dY][dX].isWall = false;
 
+    // Reset dragon
+    if (newLevel > 3) {
+      setDragonPos({ x: COLS - 1, y: ROWS - 1 });
+    }
+
     const maxFactor = Math.min(10, 3 + newLevel);
     setGrid(ensureUniqueDirections(newGrid, startPos, maxFactor));
     setInputValue("");
   };
 
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (showProblem) return; // if special problem modal is shown
-
-      if (e.key >= "0" && e.key <= "9") {
-        handleNumberInput(e.key);
-      } else if (e.key === "Backspace") {
-        handleDelete();
-      } else if (e.key === "Enter") {
-        handleEnter();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [inputValue, pos, grid, hasKey, level]); // Dependencies needed for handleEnter logic
-
-  useEffect(() => {
     resetLevel(1);
+    return () => {
+      if (dragonIntervalRef.current) clearInterval(dragonIntervalRef.current);
+    };
   }, []);
+
+  // Dragon movement logic
+  useEffect(() => {
+    if (dragonIntervalRef.current) clearInterval(dragonIntervalRef.current);
+
+    if (level > 3) {
+      const baseSpeed = 3000;
+      const reduction = (level - 4) * 200;
+      const speed = Math.max(1000, baseSpeed - reduction);
+
+      dragonIntervalRef.current = setInterval(() => {
+        setDragonPos(prev => {
+          const dx = pos.x - prev.x;
+          const dy = pos.y - prev.y;
+
+          let nx = prev.x;
+          let ny = prev.y;
+
+          if (Math.abs(dx) > Math.abs(dy)) {
+            nx += dx > 0 ? 1 : -1;
+          } else if (dy !== 0) {
+            ny += dy > 0 ? 1 : -1;
+          } else if (dx !== 0) {
+            nx += dx > 0 ? 1 : -1;
+          }
+
+          // Check for collision
+          if (nx === pos.x && ny === pos.y) {
+            handleGameOver();
+          }
+
+          return { x: nx, y: ny };
+        });
+      }, speed);
+    }
+
+    return () => {
+      if (dragonIntervalRef.current) clearInterval(dragonIntervalRef.current);
+    };
+  }, [level, pos.x, pos.y]);
+
+  const handleGameOver = () => {
+    setCharacterState("sad");
+    setStreak(0);
+    setInputValue("");
+    if (dragonIntervalRef.current) clearInterval(dragonIntervalRef.current);
+    setTimeout(() => {
+      setCharacterState("idle");
+      setLocation(`/game-over?score=${score}`);
+    }, 1000);
+  };
 
   const handleNumberInput = (num: string) => {
     if (inputValue.length < 3) {
@@ -165,6 +211,13 @@ export default function Game() {
 
     if (foundMove) {
       const nextPos = foundMove;
+      
+      // Check dragon collision before move
+      if (level > 3 && nextPos.x === dragonPos.x && nextPos.y === dragonPos.y) {
+        handleGameOver();
+        return;
+      }
+
       setPos(nextPos);
       setScore(s => s + 10);
       setStreak(s => s + 1);
@@ -186,15 +239,25 @@ export default function Game() {
 
       setTimeout(() => setCharacterState("idle"), 500);
     } else {
-      setCharacterState("sad");
-      setStreak(0);
-      setInputValue("");
-      setTimeout(() => {
-        setCharacterState("idle");
-        setLocation(`/game-over?score=${score}`);
-      }, 1000);
+      handleGameOver();
     }
   };
+
+  // Keyboard support
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key >= "0" && e.key <= "9") {
+        handleNumberInput(e.key);
+      } else if (e.key === "Backspace") {
+        handleDelete();
+      } else if (e.key === "Enter") {
+        handleEnter();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [inputValue, pos, grid, hasKey, level, dragonPos]);
 
   return (
     <div className="min-h-screen bg-sky-100 flex flex-col items-center justify-start p-2 pt-12 md:p-4 md:pt-16">
@@ -210,6 +273,7 @@ export default function Game() {
                   const isPlayer = pos.x === x && pos.y === y;
                   const isKey = keyPos.x === x && keyPos.y === y && !hasKey;
                   const isDoor = doorPos.x === x && doorPos.y === y;
+                  const isDragon = level > 3 && dragonPos.x === x && dragonPos.y === y;
                   const isAdjacent = Math.abs(pos.x - x) + Math.abs(pos.y - y) === 1;
 
                   if (cell.isWall) {
@@ -231,8 +295,18 @@ export default function Game() {
                       <span className="text-base sm:text-xl md:text-2xl font-black text-slate-800">{cell.a}×{cell.b}</span>
                       {isDoor && <DoorOpen className={`w-5 h-5 sm:w-6 sm:h-6 mt-0.5 ${hasKey ? 'text-green-500' : 'text-slate-300'}`} />}
                       {isKey && <Key className="w-4 h-4 sm:w-5 sm:h-5 text-yellow-500 animate-bounce mt-0.5" />}
+                      {isDragon && (
+                        <motion.div 
+                          layoutId="dragon"
+                          initial={{ scale: 0 }}
+                          animate={{ scale: 1 }}
+                          className="absolute inset-0 flex items-center justify-center z-10 text-red-500"
+                        >
+                          <Flame className="w-8 h-8 sm:w-10 sm:h-10 fill-red-500 animate-pulse" />
+                        </motion.div>
+                      )}
                       {isPlayer && (
-                        <motion.div layoutId="player" className="absolute inset-0 flex items-center justify-center z-10 bg-white/80 rounded-md">
+                        <motion.div layoutId="player" className="absolute inset-0 flex items-center justify-center z-20 bg-white/80 rounded-md">
                           <Character state={characterState} />
                         </motion.div>
                       )}
