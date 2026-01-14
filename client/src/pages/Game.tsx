@@ -36,18 +36,53 @@ export default function Game() {
   const dragonIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
   const generateGrid = (lvl: number, currentPos: {x: number, y: number}) => {
-    const newGrid: GridCell[][] = [];
+    let newGrid: GridCell[][] = [];
     const maxFactor = Math.min(10, 3 + lvl);
     
-    for (let y = 0; y < ROWS; y++) {
-      const row: GridCell[] = [];
-      for (let x = 0; x < COLS; x++) {
-        const a = Math.floor(Math.random() * (maxFactor - 2 + 1)) + 2;
-        const b = Math.floor(Math.random() * 10) + 1;
-        const isWall = lvl > 1 && Math.random() < 0.15 && (x !== currentPos.x || y !== currentPos.y);
-        row.push({ a, b, result: a * b, isWall });
+    const isConnected = (g: GridCell[][]) => {
+      const visited = new Set<string>();
+      const queue: {x: number, y: number}[] = [{x: 0, y: 0}];
+      visited.add("0,0");
+      let count = 0;
+      
+      while (queue.length > 0) {
+        const {x, y} = queue.shift()!;
+        count++;
+        
+        const neighbors = [
+          {dx: 1, dy: 0}, {dx: -1, dy: 0}, {dx: 0, dy: 1}, {dx: 0, dy: -1}
+        ];
+        
+        for (const n of neighbors) {
+          const nx = x + n.dx;
+          const ny = y + n.dy;
+          if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS && !g[ny][nx].isWall && !visited.has(`${nx},${ny}`)) {
+            visited.add(`${nx},${ny}`);
+            queue.push({x: nx, y: ny});
+          }
+        }
       }
-      newGrid.push(row);
+      
+      const totalAccessible = g.flat().filter(c => !c.isWall).length;
+      return count === totalAccessible;
+    };
+
+    let attempts = 0;
+    while (attempts < 50) {
+      newGrid = [];
+      for (let y = 0; y < ROWS; y++) {
+        const row: GridCell[] = [];
+        for (let x = 0; x < COLS; x++) {
+          const a = Math.floor(Math.random() * (maxFactor - 2 + 1)) + 2;
+          const b = Math.floor(Math.random() * 10) + 1;
+          const isWall = lvl > 1 && Math.random() < 0.2 && (x !== currentPos.x || y !== currentPos.y);
+          row.push({ a, b, result: a * b, isWall });
+        }
+        newGrid.push(row);
+      }
+      
+      if (isConnected(newGrid)) break;
+      attempts++;
     }
     
     return newGrid;
